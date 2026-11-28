@@ -964,9 +964,9 @@ const SOUND_PATTERNS = {
     { freq: 783.99, start: 0.12, dur: 0.45, type: 'sine', peak: 0.045 }
   ],
   start: [
-    { freq: 392, start: 0, dur: 1.8, type: 'sine', peak: 0.035 },
-    { freq: 587.33, start: 0.16, dur: 1.7, type: 'sine', peak: 0.03 },
-    { freq: 783.99, start: 0.32, dur: 1.6, type: 'sine', peak: 0.025 }
+    { freq: 392, start: 0, dur: 0.9, type: 'sine', peak: 0.035 },
+    { freq: 587.33, start: 0.08, dur: 0.85, type: 'triangle', peak: 0.02 },
+    { freq: 783.99, start: 0.16, dur: 0.75, type: 'sine', peak: 0.022 }
   ],
   stop: [
     { freq: 659.25, start: 0, dur: 0.22, type: 'sine', peak: 0.06 },
