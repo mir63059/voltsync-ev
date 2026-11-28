@@ -265,7 +265,9 @@ async function init() {
   if (!state.tick) {
     state.tick = setInterval(updateChargingMeter, 1000);
   }
-  setInterval(runAutoVerificationCheck, EASYPAISA_AUTO_VERIFY_POLL_MS);
+  if (!state.autoVerifyTimer) {
+    state.autoVerifyTimer = setInterval(runAutoVerificationCheck, EASYPAISA_AUTO_VERIFY_POLL_MS);
+  }
 }
 
 function setDemoMode() {
@@ -1659,7 +1661,7 @@ async function runAutoVerificationCheck() {
   }
 }
 
-init();
+init().catch(error => consoleLog({ init_error: error?.message || String(error) }, 'IN'));
 
 // Developer signature: tap/click toggles the note; auto-hides, closes on outside click or Escape.
 (function initDevSignature() {
