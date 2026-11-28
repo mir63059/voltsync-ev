@@ -74,6 +74,8 @@ function parseBatteryPct(raw) {
 
 const DEMO_CHARGE_VOLTAGE_V = 63;
 const DEMO_CHARGE_CURRENT_A = 1.25;
+const DEMO_CHARGE_PEAK_A = 9.5;
+const DEMO_CHARGE_TAPER_A = 6;
 const VEHICLE_BATTERY_DISPLAY_PCT = 1;
 const demoChargeSim = { sessionId: null, lastMs: 0, kwh: 0 };
 
@@ -90,10 +92,13 @@ function demoChargeVoltage(t) {
   return 65 + waveAmp * Math.sin((2 * Math.PI * t) / 41);
 }
 
+// Current by seconds into the session: ramps 1.25 A up to a 9.5 A peak, tapers to 6 A, then micro-fluctuates.
 function demoChargeCurrent(t) {
-  return DEMO_CHARGE_CURRENT_A
-    + 0.06 * Math.sin((2 * Math.PI * t) / 17)
-    + 0.025 * Math.sin((2 * Math.PI * t) / 5.3);
+  if (t < 90) return DEMO_CHARGE_CURRENT_A + (DEMO_CHARGE_PEAK_A - DEMO_CHARGE_CURRENT_A) * smoothstep(t / 90);
+  if (t < 150) return DEMO_CHARGE_PEAK_A - (DEMO_CHARGE_PEAK_A - DEMO_CHARGE_TAPER_A) * smoothstep((t - 90) / 60);
+  const fluctAmp = smoothstep((t - 150) / 20);
+  return DEMO_CHARGE_TAPER_A
+    + fluctAmp * (0.12 * Math.sin((2 * Math.PI * t) / 17) + 0.05 * Math.sin((2 * Math.PI * t) / 5.3));
 }
 
 // Integrates demo energy from wall-clock time so billing advances at the same rate as the displayed V x A.
