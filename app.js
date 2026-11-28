@@ -964,17 +964,16 @@ const SOUND_PATTERNS = {
     { freq: 783.99, start: 0.12, dur: 0.45, type: 'sine', peak: 0.045 }
   ],
   start: [
-    { freq: 659.25, start: 0, dur: 0.18, type: 'triangle', peak: 0.09 },
-    { freq: 987.77, start: 0.09, dur: 0.3, type: 'triangle', peak: 0.08 }
+    { freq: 392, start: 0, dur: 1.8, type: 'sine', peak: 0.035 },
+    { freq: 587.33, start: 0.16, dur: 1.7, type: 'sine', peak: 0.03 },
+    { freq: 783.99, start: 0.32, dur: 1.6, type: 'sine', peak: 0.025 }
   ],
   stop: [
     { freq: 659.25, start: 0, dur: 0.22, type: 'sine', peak: 0.06 },
     { freq: 440, start: 0.14, dur: 0.45, type: 'sine', peak: 0.05 }
   ]
 };
-const CHARGE_START_TRACK_SRC = 'assets/charge-start.aac';
 let audioCtx = null;
-let chargeStartTrack = null;
 const lastSoundAt = {};
 
 function isSoundEnabled() {
@@ -1031,47 +1030,6 @@ function armEntrySoundOnGesture() {
   window.addEventListener('keydown', arm, true);
 }
 
-function getChargeStartTrack() {
-  if (chargeStartTrack) return chargeStartTrack;
-  if (typeof Audio === 'undefined') return null;
-  chargeStartTrack = new Audio(CHARGE_START_TRACK_SRC);
-  chargeStartTrack.preload = 'auto';
-  return chargeStartTrack;
-}
-
-// Runs inside the Start Charge click so the browser unlocks this audio element while the user gesture is still active.
-function primeChargeStartTrack() {
-  if (!isSoundEnabled()) return;
-  const track = getChargeStartTrack();
-  if (!track) return;
-  track.muted = true;
-  const attempt = track.play();
-  track.pause();
-  track.muted = false;
-  attempt?.catch(() => {});
-}
-
-// Plays the Charge Start track from the beginning. A superseded play (AbortError) is not a failure, so only a real
-// playback error falls back to the synthesized start chime.
-async function playChargeStartTrack() {
-  if (!isSoundEnabled()) return;
-  const track = getChargeStartTrack();
-  if (!track) return playSound('start');
-  try {
-    if (track.error) track.load();
-    track.pause();
-    track.currentTime = 0;
-    await track.play();
-  } catch (error) {
-    // AbortError means a newer play() superseded this one, so the track is still playing.
-    if (error?.name === 'AbortError') return;
-    if (track.paused) playSound('start');
-  }
-}
-
-function stopChargeStartTrack() {
-  if (chargeStartTrack && !chargeStartTrack.paused) chargeStartTrack.pause();
-}
 
 function syncSoundToggle() {
   const btn = $('sound-toggle');
@@ -1084,7 +1042,6 @@ function syncSoundToggle() {
 
 function toggleSound() {
   localStorage.setItem(SOUND_PREF_KEY, isSoundEnabled() ? 'off' : 'on');
-  if (!isSoundEnabled()) stopChargeStartTrack();
   syncSoundToggle();
 }
 
@@ -1140,7 +1097,6 @@ async function toggleCharging() {
   if (budget > balance) return toast('Budget exceeds your verified paid balance.', 'error');
 
   if ($('toggle-charge')) $('toggle-charge').disabled = true;
-  primeChargeStartTrack();
   playChargeFx('connect');
   try {
     const { error } = await state.supabase.rpc('start_charging_session', {
@@ -1149,7 +1105,7 @@ async function toggleCharging() {
     });
     if (error) throw error;
     settleChargeFx('started');
-    playChargeStartTrack();
+    playSound('start');
     await loadSupabaseData();
     if ($('payment-message')) $('payment-message').textContent = '';
     toast(`Charging started with a maximum spend of Rs. ${fmt(budget)}.`);
@@ -1175,7 +1131,6 @@ async function stopCharging(reason, notification = null) {
     });
     if (error) throw error;
     settleChargeFx('stopped');
-    stopChargeStartTrack();
     playSound('stop');
     await loadSupabaseData();
     const billed = Number(data?.bill_pkr || 0);
