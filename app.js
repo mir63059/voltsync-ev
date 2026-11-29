@@ -806,10 +806,12 @@ async function handleLogout() {
 }
 
 function switchMobileTab(tab) {
+  const openingRouteGuide = tab === 'scan' && $('tab-scan')?.classList.contains('hidden');
   if (tab !== 'scan') closeCameraScanner();
   document.querySelectorAll('.mobile-tab').forEach(el => el.classList.add('hidden'));
   $('tab-' + tab)?.classList.remove('hidden');
   document.querySelectorAll('.mobile-nav-btn').forEach(b => b.classList.toggle('active', b.dataset.tab === tab));
+  if (openingRouteGuide) refreshRouteLocation();
 }
 
 function switchUser(id) {
@@ -1764,7 +1766,10 @@ async function runAutoVerificationCheck() {
 
 const ROUTE_STATION_IDS = REGISTERED_STATIONS.map(station => station.id);
 const ROUTE_EXAMPLE_ORIGIN = { latitude: 24.8200, longitude: 67.0300 };
-const routeGuide = { origin: ROUTE_EXAMPLE_ORIGIN, selectedId: null, locating: false, loadedIds: null };
+const routeGuide = {
+  origin: ROUTE_EXAMPLE_ORIGIN, selectedId: null, locating: false, live: false,
+  locationMessage: 'GPS unavailable.', loadedIds: null
+};
 
 function routeCoordinates(item) {
   if (!item || item.latitude == null || item.longitude == null
@@ -1828,6 +1833,16 @@ function renderRouteMap(stations, selected) {
 
 function renderRouteGuide() {
   if (!$('route-recommendation')) return;
+  const origin = routeGuide.origin;
+  const location = $('route-location');
+  const guidance = $('route-guidance');
+  if (location) {
+    location.textContent = routeGuide.locating
+      ? `Finding live GPS. Using ${routeGuide.live ? 'the last GPS fix' : 'example Clifton location'} until refreshed.`
+      : routeGuide.live
+        ? `Live GPS active (last fix): ${origin.latitude.toFixed(5)}, ${origin.longitude.toFixed(5)}. Refresh before riding.`
+        : `${routeGuide.locationMessage} Enable device location and browser permission. Example origin: Clifton, Karachi.`;
+  }
   const stations = ROUTE_STATION_IDS.map((id, index) => {
     const station = !state.configured || routeGuide.loadedIds?.has(id)
       ? state.chargers.find(item => item.id === id) : null;
@@ -1836,6 +1851,15 @@ function renderRouteGuide() {
   });
   const nearest = stations.filter(item => item.coords).sort((a, b) => a.distance - b.distance)[0];
   const selected = stations.find(item => item.id === routeGuide.selectedId && item.coords) || nearest;
+  if (guidance) {
+    guidance.textContent = routeGuide.locating
+      ? 'Finding your location. Check the origin before navigating in Google Maps.'
+      : routeGuide.live && !nearest
+        ? 'Station coordinates are unavailable. Contact the operator before riding.'
+        : routeGuide.live
+          ? 'Fastest route: the nearest station by straight line is marked. Use Google Maps to compare road routes and travel times.'
+          : 'Enable GPS for your location. Until then, Maps directions start at the example Clifton location.';
+  }
   document.querySelectorAll('[data-route-station]').forEach(button => {
     const item = stations.find(station => station.id === button.dataset.routeStation);
     button.disabled = !item.coords;
@@ -1862,6 +1886,43 @@ function renderRouteGuide() {
   renderRouteMap(stations, selected);
 }
 
+function refreshRouteLocation() {
+  const locate = $('route-locate');
+  if (!locate || routeGuide.locating) return;
+  const fail = message => {
+    routeGuide.locating = false;
+    routeGuide.live = false;
+    routeGuide.origin = ROUTE_EXAMPLE_ORIGIN;
+    routeGuide.selectedId = null;
+    routeGuide.locationMessage = message;
+    locate.disabled = false;
+    renderRouteGuide();
+  };
+  if (!navigator.geolocation) {
+    fail('GPS unavailable.');
+    return;
+  }
+  routeGuide.locating = true;
+  locate.disabled = true;
+  renderRouteGuide();
+  try {
+    navigator.geolocation.getCurrentPosition(position => {
+      const coords = routeCoordinates(position?.coords);
+      if (!coords) return fail('Invalid GPS location received.');
+      routeGuide.origin = coords;
+      routeGuide.selectedId = null;
+      routeGuide.locating = false;
+      routeGuide.live = true;
+      locate.disabled = false;
+      renderRouteGuide();
+    }, error => {
+      fail(error?.code === 1 ? 'GPS permission denied.' : 'GPS unavailable or timed out.');
+    }, { enableHighAccuracy: true, timeout: 10000, maximumAge: 0 });
+  } catch (error) {
+    fail('GPS request failed.');
+  }
+}
+
 function initRouteGuide() {
   const locate = $('route-locate');
   if (!locate) return;
@@ -1871,39 +1932,8 @@ function initRouteGuide() {
       renderRouteGuide();
     });
   });
-  locate.addEventListener('click', () => {
-    if (routeGuide.locating) return;
-    const fail = message => {
-      routeGuide.locating = false;
-      routeGuide.origin = ROUTE_EXAMPLE_ORIGIN;
-      locate.disabled = false;
-      $('route-location').textContent = `${message} Using example location: Clifton, Karachi.`;
-      renderRouteGuide();
-    };
-    if (!navigator.geolocation) {
-      fail('Location unavailable.');
-      return;
-    }
-    routeGuide.locating = true;
-    locate.disabled = true;
-    $('route-location').textContent = 'Finding your location…';
-    try {
-      navigator.geolocation.getCurrentPosition(position => {
-        const coords = routeCoordinates(position.coords);
-        if (!coords) return fail('Invalid location received.');
-        routeGuide.origin = coords;
-        routeGuide.locating = false;
-        locate.disabled = false;
-        $('route-location').textContent = 'Using your current location. Refresh it before riding.';
-        renderRouteGuide();
-      }, error => {
-        fail(error.code === 1 ? 'Location permission denied.' : 'Location unavailable or timed out.');
-      }, { enableHighAccuracy: false, timeout: 10000, maximumAge: 60000 });
-    } catch (error) {
-      fail('Location request failed.');
-    }
-  });
-  renderRouteGuide();
+  locate.addEventListener('click', refreshRouteLocation);
+  refreshRouteLocation();
 }
 
 init().catch(error => {

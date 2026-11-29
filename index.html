@@ -16,7 +16,7 @@
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
   <script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
-  <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="style.css?v=2">
 </head>
 <body class="bg-slate-950 text-slate-100 font-sans antialiased min-h-screen">
   <div id="splash" class="splash" aria-hidden="true">
@@ -105,9 +105,10 @@
               <section class="route-guide" aria-labelledby="route-guide-title">
                 <div class="route-guide-heading">
                   <div><p class="route-guide-eyebrow">RIDE GUIDE</p><h2 id="route-guide-title">Fastest Shortcut Route Guide</h2></div>
-                  <button id="route-locate" class="route-locate" type="button">Use my location</button>
+                  <button id="route-locate" class="route-locate" type="button">Use My Live GPS</button>
                 </div>
-                <p id="route-location" class="route-location" aria-live="polite">Using example location: Clifton, Karachi.</p>
+                <p id="route-location" class="route-location" aria-live="polite">Waiting for GPS. Example origin: Clifton, Karachi.</p>
+                <p id="route-guidance" class="route-guidance" aria-live="polite">Enable GPS for your location. Until then, Maps directions start at the example Clifton location.</p>
                 <div class="route-map" aria-label="Approximate station positions, not a road map">
                   <svg id="route-map-svg" viewBox="0 0 300 130" role="img" aria-label="Schematic showing your starting point and station positions">
                     <path class="route-map-grid" d="M0 32H300 M0 65H300 M0 98H300 M60 0V130 M120 0V130 M180 0V130 M240 0V130"/>
@@ -234,6 +235,6 @@
     </div>
   </div>
 
-  <script src="app.js?v=22"></script>
+  <script src="app.js?v=23"></script>
 </body>
 </html>

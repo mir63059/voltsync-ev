@@ -68,8 +68,10 @@ test('install precaches the shell and activate removes only old app caches', asy
   const cache = await w.caches.open(active);
   const html = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
   const appScript = html.match(/<script src="(app\.js\?[^"]+)"/)[1];
+  const stylesheet = html.match(/<link rel="stylesheet" href="(style\.css\?[^"]+)"/)[1];
   assert.ok(await cache.match('./index.html'));
   assert.ok(await cache.match(`./${appScript}`));
+  assert.ok(await cache.match(`./${stylesheet}`));
   assert.ok(w.stores.has('unrelated-cache'));
 });
 
