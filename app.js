@@ -166,7 +166,7 @@ function renderInstallOptions() {
     help.textContent = 'RideaseVX is already installed. Open it from your home screen.';
   } else if (deferredInstallPrompt) {
     help.textContent = 'Add RideaseVX to your home screen for full-screen, faster access.';
-  } else if (/iPhone|iPad|iPod/.test(navigator.userAgent)) {
+  } else if (/iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)) {
     help.textContent = 'On iPhone or iPad, tap Share, then Add to Home Screen.';
   } else {
     help.textContent = 'Open your browser menu and choose Install app or Add to Home screen.';
@@ -610,6 +610,8 @@ function upsertPaymentRequest(payload) {
 function bindUI() {
   $('sound-toggle')?.addEventListener('click', toggleSound);
   syncSoundToggle();
+  $('auth-login-tab')?.addEventListener('click', () => setAuthMode('login'));
+  $('auth-signup-tab')?.addEventListener('click', () => setAuthMode('signup'));
   document.querySelectorAll('.view-mode-btn').forEach(btn => {
     btn.addEventListener('click', () => applyViewMode(btn.dataset.mode));
   });
@@ -670,8 +672,9 @@ function bindUI() {
   if ($('change-charger')) $('change-charger').onclick = () => switchMobileTab('scan');
   if ($('open-camera')) $('open-camera').onclick = toggleCameraScanner;
 
-  if ($('save-tariff')) $('save-tariff').onclick = updateTariff;
+  if ($('update-tariff')) $('update-tariff').onclick = updateTariff;
   if ($('add-charger')) $('add-charger').onclick = addCharger;
+  if ($('clear-console')) $('clear-console').onclick = () => { if ($('console')) $('console').replaceChildren(); };
   if ($('close-qr')) {
     $('close-qr').onclick = () => {
       $('qr-modal')?.classList.add('hidden');
@@ -680,12 +683,13 @@ function bindUI() {
   }
   if ($('print-qr')) {
     $('print-qr').onclick = () => {
+      const qrContainer = $('qr-code');
+      const qrImage = qrContainer?.querySelector('img')?.src || qrContainer?.querySelector('canvas')?.toDataURL('image/png');
+      if (!qrImage) return toast('QR code not ready. Please try again.', 'error');
       const printWindow = window.open('', '_blank');
       if (printWindow) {
-        const qrContainer = $('qr-code');
-        const qrImage = qrContainer?.querySelector('img')?.src || qrContainer?.innerHTML || '';
-        const title = $('qr-modal-title')?.textContent || 'QR Code';
-        const details = $('qr-modal-code')?.textContent || '';
+        const title = escapeHtml($('qr-modal-title')?.textContent || 'QR Code');
+        const details = escapeHtml($('qr-modal-code')?.textContent || '');
         printWindow.document.write(`
           <!DOCTYPE html>
           <html>
@@ -701,12 +705,14 @@ function bindUI() {
           <body>
             <h1>${title}</h1>
             <p>${details}</p>
-            <div class="qr-container">${qrImage}</div>
+            <div class="qr-container"><img src="${escapeHtml(qrImage)}" alt="Charging station QR code"></div>
           </body>
           </html>
         `);
         printWindow.document.close();
         setTimeout(() => printWindow.print(), 250);
+      } else {
+        toast('Allow pop-ups to print the QR code.', 'error');
       }
     };
   }
@@ -724,6 +730,24 @@ function bindUI() {
       }
     };
   }
+}
+
+function setAuthMode(mode) {
+  state.authMode = mode;
+  const signup = mode === 'signup';
+  $('signup-fields')?.classList.toggle('hidden', !signup);
+  for (const [id, active] of [['auth-login-tab', !signup], ['auth-signup-tab', signup]]) {
+    const button = $(id);
+    if (!button) continue;
+    button.classList.toggle('bg-emerald-500', active);
+    button.classList.toggle('text-slate-950', active);
+    button.classList.toggle('font-bold', active);
+    button.classList.toggle('text-slate-400', !active);
+    button.setAttribute('aria-pressed', String(active));
+  }
+  if ($('auth-submit')) $('auth-submit').textContent = signup ? 'Sign Up' : 'Log In';
+  if ($('auth-password')) $('auth-password').autocomplete = signup ? 'new-password' : 'current-password';
+  if ($('auth-message')) $('auth-message').textContent = '';
 }
 
 async function handleAuthSubmit(event) {
@@ -880,12 +904,16 @@ function updateBudgetHint() {
     : `Cap: Rs. ${fmt(budget)}`;
 }
 
+const chargerOnlineStatuses = new Map();
+
 function renderChargerList() {
   const list = $('charger-list');
   if (!list) return;
   const chargers = state.chargers || [];
+  chargerOnlineStatuses.clear();
   list.innerHTML = chargers.map(c => {
     const online = isChargerOnline(c);
+    chargerOnlineStatuses.set(c.id, online);
     const status = c.status === 'disabled'
       ? 'Disabled'
       : !online
@@ -905,13 +933,16 @@ function renderChargerList() {
 
 function isChargerOnline(charger) {
   if (!charger || charger.status === 'offline' || charger.status === 'disabled') return false;
-  if (charger.status === 'charging') return true;
+  if (!state.configured) return true;
   const seenAt = parseTimestampMs(charger.device_last_seen_at || '');
-  if (seenAt === null) return true;
-  return Date.now() - seenAt < 60000;
+  return seenAt !== null && Date.now() - seenAt < 15000;
 }
 
+let qrScannerStart = null;
+let qrScannerClose = null;
+
 async function toggleCameraScanner() {
+  if (qrScannerClose) return;
   if (state.qrScanner) return closeCameraScanner();
   const box = $('qr-reader');
   if (!box) return;
@@ -926,31 +957,49 @@ async function toggleCameraScanner() {
   box.classList.remove('hidden');
   if ($('open-camera')) $('open-camera').textContent = 'Close Camera';
   try {
-    await scanner.start(
+    qrScannerStart = scanner.start(
       { facingMode: 'environment' },
       { fps: 10, qrbox: 220 },
       text => handleCameraScan(scanner, text),
       () => {}
     );
+    await qrScannerStart;
   } catch {
     await closeCameraScanner();
     toast('Camera unavailable or permission blocked. Select a charger from the list below.', 'error');
+  } finally {
+    qrScannerStart = null;
   }
 }
 
 async function closeCameraScanner() {
+  if (qrScannerClose) return qrScannerClose;
   const scanner = state.qrScanner;
   state.qrScanner = null;
-  if (scanner) {
-    try {
-      if (scanner.isScanning) await scanner.stop();
-      scanner.clear();
-    } catch (e) {
-      console.warn('Camera stop failed:', e);
+  const starting = qrScannerStart;
+  const button = $('open-camera');
+  if (button) button.disabled = true;
+  qrScannerClose = (async () => {
+    if (scanner) {
+      if (starting) {
+        try { await starting; } catch (error) { console.warn('Camera start failed:', error); }
+      }
+      try {
+        if (scanner.isScanning) await scanner.stop();
+        scanner.clear();
+      } catch (error) {
+        console.warn('Camera stop failed:', error);
+      }
     }
+    $('qr-reader')?.classList.add('hidden');
+    if (button) button.textContent = 'Open Camera to Scan QR';
+  })();
+  try {
+    await qrScannerClose;
+  } finally {
+    qrScannerClose = null;
+    if (button) button.disabled = false;
   }
-  $('qr-reader')?.classList.add('hidden');
-  if ($('open-camera')) $('open-camera').textContent = 'Open Camera to Scan QR';
 }
 
 async function handleCameraScan(scanner, text) {
@@ -973,12 +1022,12 @@ function isEasypaisaPaymentQr(text) {
   return raw.startsWith('000201') || /easypaisa|raast/i.test(raw);
 }
 
-// Charger QR codes encode JSON with station_id; plain station IDs are also accepted.
+// Charger QR codes encode station_id or the older charger_id; plain IDs are also accepted.
 function parseScannedStationId(text) {
   const raw = String(text || '').trim();
   try {
     const data = JSON.parse(raw);
-    if (data && data.station_id) return String(data.station_id).trim().toUpperCase();
+    if (data && (data.station_id || data.charger_id)) return String(data.station_id || data.charger_id).trim().toUpperCase();
   } catch {
     // Not JSON; fall through to plain text.
   }
@@ -1238,6 +1287,9 @@ function renderMeter() {
 }
 
 function updateChargingMeter() {
+  if (state.chargers.some(charger => chargerOnlineStatuses.get(charger.id) !== isChargerOnline(charger))) {
+    renderChargerList();
+  }
   if (!state.activeDbSession) return;
   renderMeter();
   const chargers = state.chargers || [];
@@ -1306,7 +1358,7 @@ function renderAdmin() {
   if ($('kpi-energy')) $('kpi-energy').textContent = fmt(energy) + ' kWh';
   if ($('kpi-revenue')) $('kpi-revenue').textContent = 'Rs. ' + fmt(revenue);
   if ($('kpi-tariff')) $('kpi-tariff').textContent = 'Rs. ' + fmt(state.tariff);
-  if ($('tariff-input')) $('tariff-input').value = state.tariff;
+  if ($('tariff-input') && document.activeElement !== $('tariff-input')) $('tariff-input').value = state.tariff;
 
   const tbody = $('telemetry-table');
   if (!tbody) return;
@@ -1844,7 +1896,14 @@ function initRouteGuide() {
   renderRouteGuide();
 }
 
-init().catch(error => consoleLog({ init_error: error?.message || String(error) }, 'IN'));
+init().catch(error => {
+  console.error('App initialization failed:', error);
+  toast('App initialization failed. Reload the page and check your connection.', 'error');
+});
+
+if ('serviceWorker' in navigator && window.isSecureContext) {
+  navigator.serviceWorker.register('./sw.js').catch(error => console.warn('Service worker registration failed:', error));
+}
 
 // Developer signature: tap/click toggles the note; auto-hides, closes on outside click or Escape.
 (function initDevSignature() {

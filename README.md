@@ -129,7 +129,7 @@ git push -u origin main
 3. Under **Build and deployment**, choose **Deploy from a branch**, select branch `main` and folder `/(root)`, then select **Save**.
 4. Wait for the Pages deployment to finish. The site URL is `https://<username>.github.io/voltsync-ev/`.
 5. In Supabase, open **Authentication → URL Configuration**. Set **Site URL** to `https://mir63059.github.io/voltsync-ev/` and add `https://mir63059.github.io/voltsync-ev/**` to **Redirect URLs**. Sign-up confirmation links use this Pages URL rather than `localhost`.
-6. To install on Android, open the Pages URL in Chrome and select **Install App** or the browser's install option. On iPhone or iPad, open it in Safari, tap **Share**, then **Add to Home Screen**. The HTML, styles, and icons are cached; external libraries, sign-in, and Supabase data still require a network connection.
+6. To install on Android, open the Pages URL in Chrome and select **Install App** or the browser's install option. On iPhone or iPad, open it in Safari, tap **Share**, then **Add to Home Screen**. The service worker caches the local app shell after a successful visit; external libraries, sign-in, and Supabase data still require a network connection. A network connection is also needed to check for and install updates.
 
 This is a static site and needs no build command. Its app and stylesheet are referenced with relative paths, and its Supabase endpoint and external browser libraries use HTTPS.
 
@@ -191,6 +191,6 @@ The firmware uses HTTPS to poll the `charger-gateway` Edge Function. The app sta
 3. Paste the trusted root CA certificate for your Supabase HTTPS certificate chain into `SUPABASE_ROOT_CA` in `device_secrets.h`. TLS verification is enabled; do not replace it with `setInsecure()`.
 4. Confirm `CHARGER_ID`, the gateway URL, relay GPIO, and `RELAY_ACTIVE_LOW` in `esp32-firmware.ino` match your deployment and relay module. The firmware currently identifies as `CHG-001`.
 5. Compile and flash the sketch. Check the Serial Monitor at 115200 baud. The station should appear online after valid meter readings arrive; otherwise check the Wi-Fi, device token, CA certificate, and PZEM wiring.
-6. Sign in to the app with a funded account, select the live station, and start a budgeted session. Stop from the app to turn the relay off. A session requires the device heartbeat to be less than 15 seconds old.
+6. Sign in to the app with a funded account, select the live station, and start a budgeted session. Stop from the app to turn the relay off. A session requires the device heartbeat to be less than 15 seconds old. The live station list also marks missing or stale heartbeats offline, using the browser's clock; the server makes the final decision.
 
 The PZEM-004T measures the charger's AC input, not vehicle battery state of charge. Battery percentage is therefore shown as unavailable and must not be used to stop a charge. Meter values are not proof of vehicle-side energy delivery. Test only with safe, isolated low-voltage loads unless the complete charging hardware is a certified EVSE installation.

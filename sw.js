@@ -1,10 +1,10 @@
 'use strict';
 
-const CACHE_NAME = 'rideasevx-shell-v29';
+const CACHE_NAME = 'rideasevx-shell-v30';
 const APP_SHELL = [
   './',
   './index.html',
-  './app.js?v=20',
+  './app.js?v=21',
   './style.css',
   './manifest.json',
   './easypaisa-qr.png',
@@ -43,21 +43,15 @@ self.addEventListener('fetch', event => {
 
   if (request.mode === 'navigate') {
     event.respondWith(
-      fetch(request).then(response => {
-        if (response.ok) {
-          const copy = response.clone();
-          caches.open(CACHE_NAME).then(cache => cache.put(request, copy));
-        }
-        return response;
-      }).catch(async () => (
-        await caches.match(request)
-        || await caches.match(new URL('./index.html', self.registration.scope).href)
-      ))
+      fetch(request).catch(async () => {
+        const cache = await caches.open(CACHE_NAME);
+        return await cache.match('./index.html') || new Response('App shell unavailable offline.', { status: 503 });
+      })
     );
     return;
   }
 
   event.respondWith(
-    caches.match(request).then(cached => cached || fetch(request))
+    caches.open(CACHE_NAME).then(cache => cache.match(request)).then(cached => cached || fetch(request))
   );
 });

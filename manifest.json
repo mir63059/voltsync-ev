@@ -1,10 +1,10 @@
 {
-  "id": "/voltsync-ev/",
+  "id": "./",
   "name": "RideaseVX",
   "short_name": "RideaseVX",
   "description": "Smart EV Charging Station",
-  "start_url": "/voltsync-ev/",
-  "scope": "/voltsync-ev/",
+  "start_url": "./",
+  "scope": "./",
   "display": "standalone",
   "background_color": "#020617",
   "theme_color": "#020617",
