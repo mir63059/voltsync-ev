@@ -105,7 +105,7 @@ insert into public.stations
 values
   ('CHG-001','Gulshan-e-Iqbal Hub','Karachi, Gulshan-e-Iqbal',24.920400,67.094400,'online',0,0,0,1),
   ('CHG-002','Shahrah-e-Faisal Express Point','Karachi, Shahrah-e-Faisal',24.861500,67.064200,'online',0,0,0,1),
-  ('CHG-003','Clifton / Saddar Fast Dock','Karachi, Clifton / Saddar',24.827000,67.031100,'online',0,0,0,1)
+  ('CHG-003','Clifton Fast Dock','Karachi, Clifton',24.827000,67.031100,'online',0,0,0,1)
 on conflict (id) do update set
   name=excluded.name,
   location=excluded.location,

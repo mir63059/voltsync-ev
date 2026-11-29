@@ -24,6 +24,17 @@ const DEMO_USERS = [
   { id: 'demo-3', full_name: 'Usman Tariq', initials: 'UT', paid_balance: 0, total_sessions: 0 }
 ];
 
+const REGISTERED_STATIONS = [
+  { id: 'CHG-001', name: 'Gulshan-e-Iqbal Hub', location: 'Karachi, Gulshan-e-Iqbal', latitude: 24.9204, longitude: 67.0944 },
+  { id: 'CHG-002', name: 'Shahrah-e-Faisal Express Point', location: 'Karachi, Shahrah-e-Faisal', latitude: 24.8615, longitude: 67.0642 },
+  { id: 'CHG-003', name: 'Clifton Fast Dock', location: 'Karachi, Clifton', latitude: 24.8270, longitude: 67.0311 }
+];
+
+function withRegisteredStationDetails(station) {
+  const registered = REGISTERED_STATIONS.find(item => item.id === station.id);
+  return registered ? { ...station, ...registered } : station;
+}
+
 const state = {
   supabase: null,
   configured: false,
@@ -214,11 +225,10 @@ function consoleLog(packet, type = 'IN') {
 }
 
 function seedDemo() {
-  state.chargers = [
-    { id: 'CHG-001', name: 'Gulshan-e-Iqbal Hub', location: 'Karachi, Gulshan-e-Iqbal', latitude: 24.9204, longitude: 67.0944, status: 'online', voltage: 0, current: 0, power_kw: 0, current_kwh: 0, battery_pct: 1, active_user_id: null },
-    { id: 'CHG-002', name: 'Shahrah-e-Faisal Express Point', location: 'Karachi, Shahrah-e-Faisal', latitude: 24.8615, longitude: 67.0642, status: 'online', voltage: 0, current: 0, power_kw: 0, current_kwh: 0, battery_pct: 1, active_user_id: null },
-    { id: 'CHG-003', name: 'Clifton / Saddar Fast Dock', location: 'Karachi, Clifton / Saddar', latitude: 24.8270, longitude: 67.0311, status: 'online', voltage: 0, current: 0, power_kw: 0, current_kwh: 0, battery_pct: 1, active_user_id: null }
-  ];
+  state.chargers = REGISTERED_STATIONS.map(station => ({
+    ...station, status: 'online', voltage: 0, current: 0, power_kw: 0,
+    current_kwh: 0, battery_pct: 1, active_user_id: null
+  }));
   state.sessions = [];
   state.paymentRequests = [];
 }
@@ -475,7 +485,7 @@ async function loadSupabaseData() {
     toast(`Stations could not be loaded: ${chargers.error.message}`, 'error');
   } else {
     routeGuide.loadedIds = new Set((chargers.data || []).map(station => station.id));
-    if (chargers.data?.length) state.chargers = chargers.data;
+    if (chargers.data?.length) state.chargers = chargers.data.map(withRegisteredStationDetails);
   }
 
   if (settings.error) toast(`Tariff could not be loaded: ${settings.error.message}`, 'error');
@@ -540,8 +550,8 @@ function upsertRealtime(table, payload) {
       routeGuide.loadedIds?.delete(payload.old.id);
     } else if (payload.new) {
       const i = state.chargers.findIndex(x => x.id === payload.new.id);
-      if (i >= 0) state.chargers[i] = { ...state.chargers[i], ...payload.new };
-      else state.chargers.push(payload.new);
+      if (i >= 0) state.chargers[i] = withRegisteredStationDetails({ ...state.chargers[i], ...payload.new });
+      else state.chargers.push(withRegisteredStationDetails(payload.new));
       routeGuide.loadedIds?.add(payload.new.id);
     }
   }
@@ -1752,7 +1762,7 @@ async function runAutoVerificationCheck() {
   }
 }
 
-const ROUTE_STATION_IDS = ['CHG-001', 'CHG-002', 'CHG-003'];
+const ROUTE_STATION_IDS = REGISTERED_STATIONS.map(station => station.id);
 const ROUTE_EXAMPLE_ORIGIN = { latitude: 24.8200, longitude: 67.0300 };
 const routeGuide = { origin: ROUTE_EXAMPLE_ORIGIN, selectedId: null, locating: false, loadedIds: null };
 

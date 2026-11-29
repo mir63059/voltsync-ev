@@ -1,10 +1,10 @@
 'use strict';
 
-const CACHE_NAME = 'rideasevx-shell-v30';
+const CACHE_NAME = 'rideasevx-shell-v31';
 const APP_SHELL = [
   './',
   './index.html',
-  './app.js?v=21',
+  './app.js?v=22',
   './style.css',
   './manifest.json',
   './easypaisa-qr.png',

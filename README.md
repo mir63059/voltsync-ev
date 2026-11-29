@@ -16,7 +16,7 @@ The schema seeds three Karachi stations with operator-provided coordinates. Veri
 
 ### Route guide
 
-The guide compares CHG-001, CHG-002 and CHG-003 using their station coordinates; the demo uses the same coordinates as the schema. Existing databases retain their current records until an operator updates the station names and coordinates. It starts at an example Clifton location and only requests geolocation when the rider selects **Use my location**. If location is unavailable or denied, it returns to the example origin. Missing or invalid station coordinates are unavailable for selection.
+The app uses the registered names and coordinates in `app.js` for CHG-001, CHG-002 and CHG-003, including Supabase fetches and realtime updates; status and telemetry still come from Supabase. Other station records are unchanged. Keep the app, schema and database records aligned if a charger moves. Existing databases retain their stored records until an operator updates them. The guide starts at an example Clifton location and only requests geolocation when the rider selects **Use my location**. If location is unavailable or denied, it returns to the example origin. Stations not returned by Supabase are unavailable for selection.
 
 The offline schematic and distances are straight-line estimates, not road routes, arrival times, station availability or a guarantee of battery range. The nearest point is not necessarily the fastest or shortest road route. Verify station locations and availability before riding, and use Google Maps for road directions and arrival estimates. Opening the Maps link shares the selected origin and destination with Google; location is not sent by the guide otherwise. Google Maps needs a network connection.
 
@@ -29,7 +29,7 @@ set name = proposed.name, location = proposed.location,
 from (values
   ('CHG-001', 'Gulshan-e-Iqbal Hub', 'Karachi, Gulshan-e-Iqbal', 24.920400, 67.094400),
   ('CHG-002', 'Shahrah-e-Faisal Express Point', 'Karachi, Shahrah-e-Faisal', 24.861500, 67.064200),
-  ('CHG-003', 'Clifton / Saddar Fast Dock', 'Karachi, Clifton / Saddar', 24.827000, 67.031100)
+  ('CHG-003', 'Clifton Fast Dock', 'Karachi, Clifton', 24.827000, 67.031100)
 ) as proposed(id, name, location, latitude, longitude)
 where station.id = proposed.id;
 ```
