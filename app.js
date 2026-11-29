@@ -155,22 +155,50 @@ function toast(message, type = 'success', duration = 3500) {
   setTimeout(() => el.remove(), duration);
 }
 
+// Shows the right install hint: native prompt, iOS steps, already installed, or browser menu.
+function renderInstallOptions() {
+  const button = $('install-app');
+  const help = $('install-help');
+  if (!button || !help) return;
+  const installed = window.matchMedia?.('(display-mode: standalone)').matches || navigator.standalone === true;
+  button.classList.toggle('hidden', installed);
+  if (installed) {
+    help.textContent = 'RideaseVX is already installed. Open it from your home screen.';
+  } else if (deferredInstallPrompt) {
+    help.textContent = 'Add RideaseVX to your home screen for full-screen, faster access.';
+  } else if (/iPhone|iPad|iPod/.test(navigator.userAgent)) {
+    help.textContent = 'On iPhone or iPad, tap Share, then Add to Home Screen.';
+  } else {
+    help.textContent = 'Open your browser menu and choose Install app or Add to Home screen.';
+  }
+}
+
+async function handleInstallClick() {
+  if (!deferredInstallPrompt) return toast($('install-help')?.textContent || 'Use your browser menu to install.', 'info', 6000);
+  const prompt = deferredInstallPrompt;
+  deferredInstallPrompt = null;
+  try {
+    await prompt.prompt();
+    await prompt.userChoice;
+  } catch (error) {
+    consoleLog({ install_error: error?.message || String(error) }, 'IN');
+  }
+  renderInstallOptions();
+}
+
 window.addEventListener('beforeinstallprompt', event => {
   event.preventDefault();
   deferredInstallPrompt = event;
-  const button = $('install-app');
-  if (button) {
-    button.textContent = 'Install App';
-    button.classList.remove('hidden');
-    $('install-help')?.classList.add('hidden');
-  }
+  renderInstallOptions();
 });
 
 window.addEventListener('appinstalled', () => {
   deferredInstallPrompt = null;
-  $('install-app')?.classList.add('hidden');
-  $('install-help')?.classList.add('hidden');
+  renderInstallOptions();
 });
+
+$('install-app')?.addEventListener('click', handleInstallClick);
+renderInstallOptions();
 
 function consoleLog(packet, type = 'IN') {
   if (!hasOwnerAdminAccess()) return;

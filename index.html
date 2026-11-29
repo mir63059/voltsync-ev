@@ -190,8 +190,12 @@
         <div class="grid h-12 w-12 place-items-center rounded-2xl bg-emerald-500 text-2xl text-slate-950">⚡</div>
         <div><h1 class="text-xl font-bold">RideaseVX</h1><p class="text-xs text-slate-400">Smart EV Charging Station</p></div>
       </div>
-      <button id="install-app" type="button" class="hidden mb-4 w-full rounded-xl border border-emerald-500/40 bg-emerald-500/10 px-3 py-2 text-sm font-bold text-emerald-300">Install RideaseVX</button>
-      <p id="install-help" class="hidden mb-4 text-center text-xs text-slate-400" aria-live="polite">On iPhone or iPad, tap Share, then Add to Home Screen.</p>
+      <div id="install-options" class="mb-4 space-y-2 rounded-xl border border-slate-800 bg-slate-950/60 p-3">
+        <button id="install-app" type="button" class="w-full rounded-xl border border-emerald-500/40 bg-emerald-500/10 px-3 py-2 text-sm font-bold text-emerald-300">Install App</button>
+        <p id="install-help" class="text-center text-[11px] text-slate-400" aria-live="polite"></p>
+        <button id="download-apk" type="button" disabled aria-describedby="apk-note" class="w-full cursor-not-allowed rounded-xl border border-slate-800 bg-slate-900 px-3 py-2 text-xs font-bold text-slate-500">Download APK (unavailable)</button>
+        <p id="apk-note" class="text-center text-[10px] text-slate-500">The Android APK has not been published yet. Use Install App instead.</p>
+      </div>
       <div class="mb-5 grid grid-cols-2 rounded-xl border border-slate-800 bg-slate-950 p-1"><button id="auth-login-tab" class="auth-tab min-h-11 rounded-lg bg-emerald-500 px-3 py-2 text-sm font-bold text-slate-950">Log In</button><button id="auth-signup-tab" class="auth-tab min-h-11 rounded-lg px-3 py-2 text-sm text-slate-400">Sign Up</button></div>
       <form id="auth-form" class="space-y-3">
         <div id="signup-fields" class="hidden space-y-3"><input id="auth-name" class="field" autocomplete="name" autocapitalize="words" placeholder="Full name"><input id="auth-phone" type="tel" inputmode="tel" autocomplete="tel" class="field" placeholder="Phone number"></div>
