@@ -215,9 +215,9 @@ function consoleLog(packet, type = 'IN') {
 
 function seedDemo() {
   state.chargers = [
-    { id: 'CHG-001', name: 'Main Gate Fast Charger', location: 'Karachi Station 1', status: 'online', voltage: 0, current: 0, power_kw: 0, current_kwh: 0, battery_pct: 1, active_user_id: null },
-    { id: 'CHG-002', name: 'Shopping Mall Charger', location: 'Karachi Station 2', status: 'online', voltage: 0, current: 0, power_kw: 0, current_kwh: 0, battery_pct: 1, active_user_id: null },
-    { id: 'CHG-003', name: 'Airport Express Charger', location: 'Karachi Station 3', status: 'online', voltage: 0, current: 0, power_kw: 0, current_kwh: 0, battery_pct: 1, active_user_id: null }
+    { id: 'CHG-001', name: 'Gulshan-e-Iqbal Hub', location: 'Karachi, Gulshan-e-Iqbal', latitude: 24.9204, longitude: 67.0944, status: 'online', voltage: 0, current: 0, power_kw: 0, current_kwh: 0, battery_pct: 1, active_user_id: null },
+    { id: 'CHG-002', name: 'Shahrah-e-Faisal Express Point', location: 'Karachi, Shahrah-e-Faisal', latitude: 24.8615, longitude: 67.0642, status: 'online', voltage: 0, current: 0, power_kw: 0, current_kwh: 0, battery_pct: 1, active_user_id: null },
+    { id: 'CHG-003', name: 'Clifton / Saddar Fast Dock', location: 'Karachi, Clifton / Saddar', latitude: 24.8270, longitude: 67.0311, status: 'online', voltage: 0, current: 0, power_kw: 0, current_kwh: 0, battery_pct: 1, active_user_id: null }
   ];
   state.sessions = [];
   state.paymentRequests = [];
@@ -273,6 +273,7 @@ function applyViewMode(mode = state.viewMode) {
 
 async function init() {
   seedDemo();
+  initRouteGuide();
   bindUI();
   syncPillGroups();
   hideConfigUI();
@@ -411,6 +412,8 @@ async function connectSupabase(url, key, notify = true) {
       }
     });
     state.configured = true;
+    routeGuide.loadedIds = null;
+    renderRouteGuide();
     localStorage.setItem('voltsync_url', url);
     localStorage.setItem('voltsync_key', key);
 
@@ -467,8 +470,13 @@ async function loadSupabaseData() {
 
   if (requestedUserId !== (state.session?.user?.id || null)) return;
 
-  if (chargers.error) toast(`Stations could not be loaded: ${chargers.error.message}`, 'error');
-  else if (chargers.data?.length) state.chargers = chargers.data;
+  if (chargers.error) {
+    routeGuide.loadedIds = null;
+    toast(`Stations could not be loaded: ${chargers.error.message}`, 'error');
+  } else {
+    routeGuide.loadedIds = new Set((chargers.data || []).map(station => station.id));
+    if (chargers.data?.length) state.chargers = chargers.data;
+  }
 
   if (settings.error) toast(`Tariff could not be loaded: ${settings.error.message}`, 'error');
   else if (settings.data?.unit_rate_pkr != null) state.tariff = Number(settings.data.unit_rate_pkr);
@@ -529,10 +537,12 @@ function upsertRealtime(table, payload) {
   if (table === 'stations') {
     if (payload.eventType === 'DELETE') {
       state.chargers = state.chargers.filter(x => x.id !== payload.old.id);
+      routeGuide.loadedIds?.delete(payload.old.id);
     } else if (payload.new) {
       const i = state.chargers.findIndex(x => x.id === payload.new.id);
       if (i >= 0) state.chargers[i] = { ...state.chargers[i], ...payload.new };
       else state.chargers.push(payload.new);
+      routeGuide.loadedIds?.add(payload.new.id);
     }
   }
   if (table === 'sessions') {
@@ -811,6 +821,7 @@ function updateHeaderDisplay() {
 
 function renderAll() {
   renderChargerList();
+  renderRouteGuide();
   renderAdmin();
   renderWallet();
   renderMeter();
@@ -1687,6 +1698,150 @@ async function runAutoVerificationCheck() {
   } finally {
     autoVerifyBusy = false;
   }
+}
+
+const ROUTE_STATION_IDS = ['CHG-001', 'CHG-002', 'CHG-003'];
+const ROUTE_EXAMPLE_ORIGIN = { latitude: 24.8200, longitude: 67.0300 };
+const routeGuide = { origin: ROUTE_EXAMPLE_ORIGIN, selectedId: null, locating: false, loadedIds: null };
+
+function routeCoordinates(item) {
+  if (!item || item.latitude == null || item.longitude == null
+      || (typeof item.latitude === 'string' && !item.latitude.trim())
+      || (typeof item.longitude === 'string' && !item.longitude.trim())) return null;
+  const latitude = Number(item.latitude);
+  const longitude = Number(item.longitude);
+  return Number.isFinite(latitude) && Math.abs(latitude) <= 90 && Number.isFinite(longitude) && Math.abs(longitude) <= 180
+    ? { latitude, longitude } : null;
+}
+
+function routeDistanceKm(a, b) {
+  const radians = Math.PI / 180;
+  const dLat = (b.latitude - a.latitude) * radians;
+  const dLon = (b.longitude - a.longitude) * radians;
+  const h = Math.sin(dLat / 2) ** 2 + Math.cos(a.latitude * radians) * Math.cos(b.latitude * radians) * Math.sin(dLon / 2) ** 2;
+  return 12742 * Math.asin(Math.sqrt(Math.min(1, h)));
+}
+
+function renderRouteMap(stations, selected) {
+  const group = $('route-map-points');
+  const line = $('route-map-line');
+  if (!group || !line) return;
+  const origin = routeGuide.origin;
+  const points = [{ label: 'You', coords: origin }, ...stations.filter(s => s.coords).map(s => ({ label: s.number, coords: s.coords, id: s.id }))];
+  const projected = points.map(point => ({
+    ...point,
+    x: ((((point.coords.longitude - origin.longitude) + 540) % 360) - 180) * Math.max(0.01, Math.cos(origin.latitude * Math.PI / 180)),
+    y: point.coords.latitude - origin.latitude
+  }));
+  const xs = projected.map(point => point.x);
+  const ys = projected.map(point => point.y);
+  const minX = Math.min(...xs), maxX = Math.max(...xs), minY = Math.min(...ys), maxY = Math.max(...ys);
+  const scale = Math.min(250 / Math.max(maxX - minX, 0.001), 90 / Math.max(maxY - minY, 0.001));
+  const positioned = projected.map(point => ({
+    ...point, x: 150 + (point.x - (minX + maxX) / 2) * scale, y: 65 - (point.y - (minY + maxY) / 2) * scale
+  }));
+  const destination = selected ? positioned.find(point => point.id === selected.id) : null;
+  line.setAttribute('visibility', destination ? 'visible' : 'hidden');
+  if (destination) {
+    line.setAttribute('x1', positioned[0].x);
+    line.setAttribute('y1', positioned[0].y);
+    line.setAttribute('x2', destination.x);
+    line.setAttribute('y2', destination.y);
+  }
+  group.replaceChildren();
+  positioned.forEach(point => {
+    const marker = document.createElementNS('http://www.w3.org/2000/svg', 'g');
+    marker.setAttribute('transform', `translate(${point.x} ${point.y})`);
+    marker.setAttribute('class', selected && point.id === selected.id ? 'route-marker selected' : 'route-marker');
+    const circle = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
+    circle.setAttribute('r', point.label === 'You' ? '9' : '10');
+    const label = document.createElementNS('http://www.w3.org/2000/svg', 'text');
+    label.setAttribute('text-anchor', 'middle');
+    label.setAttribute('dy', '.35em');
+    label.textContent = point.label === 'You' ? '●' : point.label;
+    marker.append(circle, label);
+    group.appendChild(marker);
+  });
+}
+
+function renderRouteGuide() {
+  if (!$('route-recommendation')) return;
+  const stations = ROUTE_STATION_IDS.map((id, index) => {
+    const station = !state.configured || routeGuide.loadedIds?.has(id)
+      ? state.chargers.find(item => item.id === id) : null;
+    const coords = routeCoordinates(station);
+    return { id, number: index + 1, station, coords, distance: coords ? routeDistanceKm(routeGuide.origin, coords) : null };
+  });
+  const nearest = stations.filter(item => item.coords).sort((a, b) => a.distance - b.distance)[0];
+  const selected = stations.find(item => item.id === routeGuide.selectedId && item.coords) || nearest;
+  document.querySelectorAll('[data-route-station]').forEach(button => {
+    const item = stations.find(station => station.id === button.dataset.routeStation);
+    button.disabled = !item.coords;
+    button.setAttribute('aria-pressed', String(item.id === selected?.id));
+    button.querySelector('span').textContent = item.coords ? `${item.distance.toFixed(1)} km${item.id === nearest?.id ? ' · nearest' : ''}` : 'Unavailable';
+  });
+  $('route-recommendation').textContent = nearest ? `Nearest by straight line: Station ${nearest.number}` : 'Station coordinates unavailable';
+  $('route-detail').textContent = selected
+    ? `Station ${selected.number}: ${selected.station.name} · ${selected.distance.toFixed(1)} km straight line. Check Maps for road distance and arrival time.`
+    : 'No usable coordinates for the three stations. Contact the operator.';
+  const link = $('route-navigate');
+  link.hidden = !selected;
+  if (selected) {
+    const params = new URLSearchParams({
+      api: '1',
+      origin: `${routeGuide.origin.latitude},${routeGuide.origin.longitude}`,
+      destination: `${selected.coords.latitude},${selected.coords.longitude}`,
+      travelmode: 'driving'
+    });
+    link.href = `https://www.google.com/maps/dir/?${params}`;
+  } else {
+    link.removeAttribute('href');
+  }
+  renderRouteMap(stations, selected);
+}
+
+function initRouteGuide() {
+  const locate = $('route-locate');
+  if (!locate) return;
+  document.querySelectorAll('[data-route-station]').forEach(button => {
+    button.addEventListener('click', () => {
+      routeGuide.selectedId = button.dataset.routeStation;
+      renderRouteGuide();
+    });
+  });
+  locate.addEventListener('click', () => {
+    if (routeGuide.locating) return;
+    const fail = message => {
+      routeGuide.locating = false;
+      routeGuide.origin = ROUTE_EXAMPLE_ORIGIN;
+      locate.disabled = false;
+      $('route-location').textContent = `${message} Using example location: Clifton, Karachi.`;
+      renderRouteGuide();
+    };
+    if (!navigator.geolocation) {
+      fail('Location unavailable.');
+      return;
+    }
+    routeGuide.locating = true;
+    locate.disabled = true;
+    $('route-location').textContent = 'Finding your location…';
+    try {
+      navigator.geolocation.getCurrentPosition(position => {
+        const coords = routeCoordinates(position.coords);
+        if (!coords) return fail('Invalid location received.');
+        routeGuide.origin = coords;
+        routeGuide.locating = false;
+        locate.disabled = false;
+        $('route-location').textContent = 'Using your current location. Refresh it before riding.';
+        renderRouteGuide();
+      }, error => {
+        fail(error.code === 1 ? 'Location permission denied.' : 'Location unavailable or timed out.');
+      }, { enableHighAccuracy: false, timeout: 10000, maximumAge: 60000 });
+    } catch (error) {
+      fail('Location request failed.');
+    }
+  });
+  renderRouteGuide();
 }
 
 init().catch(error => consoleLog({ init_error: error?.message || String(error) }, 'IN'));

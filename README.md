@@ -12,7 +12,27 @@ A prototype EV charging management SPA with Supabase authentication, realtime st
 6. Run `supabase-easypaisa-migration.sql` in the SQL Editor after `supabase-schema.sql`.
 7. Admin access is restricted to the single signed-in owner email `mir.63059@iqra.edu.pk`; the migration enforces this in the database as well as the app.
 
-The schema seeds three Karachi stations with example coordinates. Verify and replace these coordinates and station records before using them for real-world directions or operations.
+The schema seeds three Karachi stations with operator-provided coordinates. Verify these coordinates and station records before using them for real-world directions or operations.
+
+### Route guide
+
+The guide compares CHG-001, CHG-002 and CHG-003 using their station coordinates; the demo uses the same coordinates as the schema. Existing databases retain their current records until an operator updates the station names and coordinates. It starts at an example Clifton location and only requests geolocation when the rider selects **Use my location**. If location is unavailable or denied, it returns to the example origin. Missing or invalid station coordinates are unavailable for selection.
+
+The offline schematic and distances are straight-line estimates, not road routes, arrival times, station availability or a guarantee of battery range. The nearest point is not necessarily the fastest or shortest road route. Verify station locations and availability before riding, and use Google Maps for road directions and arrival estimates. Opening the Maps link shares the selected origin and destination with Google; location is not sent by the guide otherwise. Google Maps needs a network connection.
+
+For an existing database, back it up and verify that the IDs correspond to the intended physical chargers before updating their records in the Supabase SQL Editor:
+
+```sql
+update public.stations as station
+set name = proposed.name, location = proposed.location,
+    latitude = proposed.latitude, longitude = proposed.longitude
+from (values
+  ('CHG-001', 'Gulshan-e-Iqbal Hub', 'Karachi, Gulshan-e-Iqbal', 24.920400, 67.094400),
+  ('CHG-002', 'Shahrah-e-Faisal Express Point', 'Karachi, Shahrah-e-Faisal', 24.861500, 67.064200),
+  ('CHG-003', 'Clifton / Saddar Fast Dock', 'Karachi, Clifton / Saddar', 24.827000, 67.031100)
+) as proposed(id, name, location, latitude, longitude)
+where station.id = proposed.id;
+```
 
 ### Security note
 

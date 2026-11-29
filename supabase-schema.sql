@@ -99,13 +99,13 @@ create table if not exists public.system_settings (
 insert into public.system_settings(id, unit_rate_pkr) values (1,65.00)
 on conflict (id) do nothing;
 
--- Example Karachi coordinates; verify actual locations before production use.
+-- Operator-provided Karachi coordinates; verify locations before production use.
 insert into public.stations
   (id,name,location,latitude,longitude,status,voltage,current,current_kwh,battery_pct)
 values
-  ('CHG-001','Main Gate Fast Charger','Karachi, Clifton',24.813800,67.030400,'online',0,0,0,1),
-  ('CHG-002','Shopping Mall Charger','Karachi, DHA Phase 6',24.801900,67.062100,'online',0,0,0,1),
-  ('CHG-003','Airport Express Charger','Karachi International Airport',24.906500,67.160800,'online',0,0,0,1)
+  ('CHG-001','Gulshan-e-Iqbal Hub','Karachi, Gulshan-e-Iqbal',24.920400,67.094400,'online',0,0,0,1),
+  ('CHG-002','Shahrah-e-Faisal Express Point','Karachi, Shahrah-e-Faisal',24.861500,67.064200,'online',0,0,0,1),
+  ('CHG-003','Clifton / Saddar Fast Dock','Karachi, Clifton / Saddar',24.827000,67.031100,'online',0,0,0,1)
 on conflict (id) do update set
   name=excluded.name,
   location=excluded.location,
