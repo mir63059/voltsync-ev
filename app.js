@@ -924,16 +924,9 @@ function renderChargerList() {
   const chargers = state.chargers || [];
   chargerOnlineStatuses.clear();
   list.innerHTML = chargers.map(c => {
-    const online = isChargerOnline(c);
-    chargerOnlineStatuses.set(c.id, online);
-    const status = c.status === 'disabled'
-      ? 'Disabled'
-      : !online
-        ? 'Offline'
-        : c.status === 'charging'
-          ? 'Charging'
-          : 'Available';
-    const unavailable = status === 'Offline' || status === 'Disabled';
+    const status = chargerDisplayStatus(c);
+    chargerOnlineStatuses.set(c.id, status);
+    const unavailable = status === 'Offline' || status === 'Disabled' || status === 'Online (demo)';
     const color = status === 'Charging' ? 'text-emerald-400' : unavailable ? 'text-slate-500' : 'text-cyan-400';
     return `<button data-charge-id="${escapeHtml(c.id)}" class="charger-row w-full text-left bg-slate-900/90 border border-slate-800 hover:border-emerald-500/40 rounded-xl p-3 flex justify-between items-center ${unavailable ? 'opacity-60' : ''}"><div><div class="flex gap-2"><span class="font-mono text-xs font-bold text-emerald-400">${escapeHtml(c.id)}</span><span class="status-badge text-[10px] ${color}">${status}</span></div><div class="text-xs font-semibold mt-1">${escapeHtml(c.name)}</div><div class="text-[10px] text-slate-400">${escapeHtml(c.location)} • ${fmt(state.tariff)} PKR/kWh</div></div><span class="text-slate-500">›</span></button>`;
   }).join('') || '<p class="text-xs text-slate-500">No chargers configured</p>';
@@ -948,6 +941,16 @@ function isChargerOnline(charger) {
   if (!state.configured) return true;
   const seenAt = parseTimestampMs(charger.device_last_seen_at || '');
   return seenAt !== null && Date.now() - seenAt < 15000;
+}
+
+function chargerDisplayStatus(charger) {
+  if (charger.status === 'disabled') return 'Disabled';
+  if (isChargerOnline(charger)) return charger.status === 'charging' ? 'Charging' : 'Available';
+  const updatedAt = parseTimestampMs(charger.updated_at || '');
+  const age = updatedAt === null ? -1 : Date.now() - updatedAt;
+  if (state.configured && charger.id === 'CHG-001' && charger.status === 'online'
+      && age >= 0 && age < 15000) return 'Online (demo)';
+  return 'Offline';
 }
 
 let qrScannerStart = null;
@@ -1299,7 +1302,7 @@ function renderMeter() {
 }
 
 function updateChargingMeter() {
-  if (state.chargers.some(charger => chargerOnlineStatuses.get(charger.id) !== isChargerOnline(charger))) {
+  if (state.chargers.some(charger => chargerOnlineStatuses.get(charger.id) !== chargerDisplayStatus(charger))) {
     renderChargerList();
   }
   if (!state.activeDbSession) return;
